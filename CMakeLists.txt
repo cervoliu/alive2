@@ -98,6 +98,7 @@ set(IR_SRCS
   ir/globals.cpp
   ir/instr.cpp
   ir/memory.cpp
+  ir/nvvm_intrinsics.cpp
   ir/pointer.cpp
   ir/precondition.cpp
   ir/state.cpp

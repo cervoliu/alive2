@@ -2,6 +2,7 @@
 // Distributed under the MIT license that can be found in the LICENSE file.
 
 #include "llvm_util/llvm2alive.h"
+#include "ir/nvvm_intrinsics.h"
 #include "ir/x86_intrinsics.h"
 #include "llvm_util/known_fns.h"
 #include "llvm_util/utils.h"
@@ -375,6 +376,27 @@ public:
         fn_decl = i.getModule()->getFunction(fn->getName());
     }
     if (fn_decl) {
+      // NVIDIA's NVVM intrinsic is not in upstream LLVM's intrinsic table.
+      if (fn_decl->getName() == "llvm.nvvm.lop3.i32") {
+        auto *i32 = llvm::Type::getInt32Ty(i.getContext());
+        auto *i8 = llvm::Type::getInt8Ty(i.getContext());
+        auto *expected_ty = llvm::FunctionType::get(i32,
+                                                   {i32, i32, i32, i8}, false);
+        if (!fn || !fn->isDeclaration() ||
+            fn->getFunctionType() != expected_ty ||
+            i.getFunctionType() != expected_ty || i.arg_size() != 4 ||
+            i.hasOperandBundles())
+          return error(i);
+        auto *lut = dyn_cast<llvm::ConstantInt>(i.getArgOperand(3));
+        if (!lut)
+          return error(i);
+        addNoundefAssumes(i, {args[0], args[1], args[2], args[3]});
+        return make_unique<NVVMIntrinTerOp>(*ty, value_name(i), *args[0],
+                                            *args[1], *args[2],
+                                            NVVMIntrinTerOp::Lop3,
+                                            lut->getZExtValue());
+      }
+
       // @llvm.assert is not special as far as LLVM is concerned, but in
       // Alive we treat it as an alias for the simple
       // (non-operand-bundle) version of @llvm.assume. its reason for
